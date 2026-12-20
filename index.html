@@ -45,7 +45,7 @@
       <h2>📊 សរុប</h2>
       <div class="row">
         <div>🎴 Tien Len User<div class="big" id="tienCount">-</div></div>
-        <div>🎧 Audio PRO ឥតគិតថ្លៃ<div class="big" id="audioCount">-</div></div>
+        <div>🎧 Audio PRO ឥតគិតថ្លៃ<div class="big" id="audioCount">-</div></div></div><div class="row"><div>🪙 កាក់សរុប Tien Len<div class="big" id="coinTotal">-</div></div><div>🚫 User ជាប់ Ban<div class="big" id="banCount">-</div></div>
       </div>
       <button id="refreshBtn" class="blue">🔄 ផ្ទុកឡើងវិញ</button>
       <button id="logoutBtn" class="red">ចាកចេញ</button>
@@ -62,7 +62,25 @@
       <input id="grantEmail" type="email" placeholder="Email អ្នកប្រើ">
       <input id="grantDays" type="number" placeholder="ចំនួនថ្ងៃ (ទទេ = រហូត)">
       <button id="grantBtn">✅ បើក PRO</button>
+      <input id="grantSearch" placeholder="ស្វែងរក PRO Email...">
       <div id="grantList"></div>
+    </div>
+
+    <div class="card">
+      <h2>📢 ប្រកាសទៅអ្នកប្រើ</h2>
+      <input id="annTitle" placeholder="ចំណងជើង">
+      <input id="annBody" placeholder="សារ...">
+      <button id="annBtn" class="blue">ផ្ញើប្រកាស (ទាំង 2 App)</button>
+      <div id="annNow" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h2>🔗 តំណសំខាន់</h2>
+      <button class="blue" onclick="openLink('https://admob.google.com/v2/home')">AdMob</button>
+      <button class="blue" onclick="openLink('https://play.google.com/console')">Play Console</button>
+      <button class="blue" onclick="openLink('https://console.firebase.google.com/project/audio-editor-bdd88/authentication/users')">Firebase Audio Users</button>
+      <button class="blue" onclick="openLink('https://console.firebase.google.com/project/tien-len-5d6eb/authentication/users')">Firebase Tien Len Users</button>
+      <button onclick="exportCsv()">⬇️ ទាញបញ្ជី User (CSV)</button>
     </div>
 
     <div class="card muted">
@@ -86,7 +104,7 @@ var tienApp = firebase.initializeApp({
 }, "tien");
 var aAuth = audioApp.auth(), tAuth = tienApp.auth();
 var aDb = audioApp.firestore(), tDb = tienApp.firestore();
-var tienUsers = [];
+var tienUsers = []; var grants = [];
 
 function msg(t){ document.getElementById("msg").textContent = t || ""; }
 function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
@@ -121,6 +139,7 @@ document.getElementById("logoutBtn").onclick = async function(){
 };
 document.getElementById("refreshBtn").onclick = loadAll;
 document.getElementById("search").oninput = renderTien;
+document.getElementById("grantSearch").oninput = renderGrants;
 
 function showMain(){
   document.getElementById("loginCard").classList.add("hidden");
@@ -134,6 +153,10 @@ async function loadAll(){
     var snap = await tDb.collection("users").get();
     tienUsers = snap.docs.map(function(d){ return Object.assign({uid:d.id}, d.data()); });
     document.getElementById("tienCount").textContent = tienUsers.length;
+    document.getElementById("coinTotal").textContent =
+      tienUsers.reduce(function(a,u){return a+Number(u.coins||0);},0).toLocaleString();
+    document.getElementById("banCount").textContent =
+      tienUsers.filter(function(u){return u.banned;}).length;
     renderTien();
   } catch(e){
     document.getElementById("tienCount").textContent = "!";
@@ -143,20 +166,26 @@ async function loadAll(){
   try {
     var g = await aDb.collection("proGrants").get();
     document.getElementById("audioCount").textContent = g.size;
+    grants = g.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
+    renderGrants();
+  } catch(e){
+    document.getElementById("audioCount").textContent = "!";
+    document.getElementById("grantList").innerHTML =
+      '<div class="item">❌ Audio: ' + esc(e.message) + '</div>';
+  }
+}
+function renderGrants(){
+    var q = (document.getElementById("grantSearch").value||"").trim().toLowerCase();
     var html = "";
-    g.docs.forEach(function(d){
-      var v = d.data();
+    grants.filter(function(v){ return !q || v.id.toLowerCase().indexOf(q)>=0; })
+    .forEach(function(v){
+      var d = { id: v.id };
       var until = v.proUntil ? new Date(v.proUntil.toMillis ? v.proUntil.toMillis() : v.proUntil).toLocaleDateString() : "រហូត";
       html += '<div class="item">🎧 ' + esc(d.id) +
         '<div class="muted">PRO: ' + (v.pro ? "បើក" : "បិទ") + ' • ដល់៖ ' + esc(until) + '</div>' +
         '<button class="small red" onclick="revokePro(\'' + esc(d.id) + '\')">បិទ PRO</button></div>';
     });
     document.getElementById("grantList").innerHTML = html || '<div class="muted">មិនទាន់មាន</div>';
-  } catch(e){
-    document.getElementById("audioCount").textContent = "!";
-    document.getElementById("grantList").innerHTML =
-      '<div class="item">❌ Audio: ' + esc(e.message) + '</div>';
-  }
 }
 
 function renderTien(){
@@ -167,17 +196,19 @@ function renderTien(){
   }).forEach(function(u){
     html += '<div class="item">🎴 ' + esc(u.email || u.uid) +
       '<div class="muted">កាក់៖ <b>' + Number(u.coins||0).toLocaleString() + '</b>' +
-      (u.name ? ' • ' + esc(u.name) : '') + '</div>' +
+      (u.name ? ' • ' + esc(u.name) : '') + (u.banned ? ' • 🚫 BAN' : '') + '</div>' +
       '<div class="row"><input id="amt-' + esc(u.uid) + '" type="number" placeholder="ចំនួនកាក់">' +
       '<button class="small" onclick="addCoins(\'' + esc(u.uid) + '\')">➕ បន្ថែម</button>' +
-      '<button class="small blue" onclick="setCoins(\'' + esc(u.uid) + '\')">កំណត់</button></div></div>';
+      '<button class="small blue" onclick="setCoins(\'' + esc(u.uid) + '\')">កំណត់</button></div>' +
+      '<button class="small red" onclick="addCoins(\'' + esc(u.uid) + '\',-1)">➖ ដកកាក់</button>' +
+      '<button class="small red" onclick="toggleBan(\'' + esc(u.uid) + '\',' + (u.banned?'false':'true') + ')">' + (u.banned?'ដោះ Ban':'🚫 Ban') + '</button></div>';
   });
   document.getElementById("tienList").innerHTML =
     html || '<div class="muted">មិនទាន់មាន User (ត្រូវលេង + Login ក្នុងហ្គេមសិន)</div>';
 }
 
-window.addCoins = async function(uid){
-  var n = parseInt(document.getElementById("amt-"+uid).value, 10);
+window.addCoins = async function(uid, sign){
+  var n = parseInt(document.getElementById("amt-"+uid).value, 10) * (sign||1);
   if (!n){ msg("ដាក់ចំនួនកាក់សិន"); return; }
   try {
     await tDb.collection("users").doc(uid).update({
@@ -215,6 +246,38 @@ window.revokePro = async function(email){
   try {
     await aDb.collection("proGrants").doc(email).delete();
     msg("✅ បិទ PRO " + email + " រួច"); loadAll();
+  } catch(e){ msg("❌ " + e.message); }
+};
+
+
+window.toggleBan = async function(uid, ban){
+  try {
+    await tDb.collection("users").doc(uid).update({ banned: ban });
+    msg(ban ? "🚫 Ban រួច" : "✅ ដោះ Ban រួច"); loadAll();
+  } catch(e){ msg("❌ " + e.message); }
+};
+window.openLink = function(u){ window.open(u, "_blank"); };
+window.exportCsv = function(){
+  var rows = [["app","email","coins","banned","uid"]];
+  tienUsers.forEach(function(u){
+    rows.push(["tienlen", u.email||"", u.coins||0, u.banned?"1":"0", u.uid]);
+  });
+  var csv = rows.map(function(r){ return r.join(","); }).join("\n");
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.download = "users.csv"; a.click();
+};
+document.getElementById("annBtn").onclick = async function(){
+  var title = document.getElementById("annTitle").value.trim();
+  var body = document.getElementById("annBody").value.trim();
+  if (!title && !body){ msg("ដាក់សារសិន"); return; }
+  var data = { title: title, body: body,
+    at: firebase.firestore.FieldValue.serverTimestamp() };
+  try {
+    await aDb.collection("announcements").doc("latest").set(data);
+    await tDb.collection("announcements").doc("latest").set(data);
+    msg("✅ ផ្ញើប្រកាសរួច ទាំង 2 App");
+    document.getElementById("annNow").textContent = title + " — " + body;
   } catch(e){ msg("❌ " + e.message); }
 };
 
