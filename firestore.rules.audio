@@ -15,5 +15,9 @@ service cloud.firestore {
         || (request.auth != null && request.auth.uid == uid);
       allow write: if owner();
     }
+    match /announcements/{id} {
+      allow read: if true;
+      allow write: if owner();
+    }
   }
 }
