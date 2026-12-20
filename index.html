@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin គ្រប់គ្រងកម្មវិធី</title>
+<style>
+  *{box-sizing:border-box;font-family:system-ui,"Noto Sans Khmer",sans-serif}
+  body{margin:0;background:#0b1026;color:#fff}
+  header{background:#141b3d;padding:16px;text-align:center}
+  h1{margin:0;font-size:24px;color:#ffd54a}
+  .wrap{max-width:760px;margin:0 auto;padding:16px}
+  .card{background:#1a2150;border:2px solid #2c3780;border-radius:16px;padding:16px;margin:14px 0}
+  h2{margin:0 0 12px;font-size:20px}
+  input{width:100%;padding:14px;font-size:17px;border-radius:12px;border:2px solid #39459a;background:#0e1436;color:#fff;margin:6px 0}
+  button{width:100%;padding:15px;font-size:18px;font-weight:700;border:0;border-radius:12px;background:#ffd54a;color:#141b3d;margin:6px 0;cursor:pointer}
+  button.blue{background:#29b6f6;color:#06283a}
+  button.red{background:#ef5350;color:#fff}
+  button.small{width:auto;padding:9px 14px;font-size:15px;margin:2px}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  .big{font-size:34px;font-weight:800;color:#ffd54a}
+  .item{background:#0e1436;border-radius:12px;padding:12px;margin:8px 0;word-break:break-all}
+  .muted{color:#aab3e8;font-size:14px}
+  #msg{white-space:pre-wrap;color:#ffcc80;min-height:22px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header><h1>👑 Admin គ្រប់គ្រងកម្មវិធី</h1><div class="muted">Audio Editor + Tien Len</div></header>
+<div class="wrap">
+  <div id="msg"></div>
+
+  <div id="loginCard" class="card">
+    <h2>🔐 ចូលគណនីម្ចាស់</h2>
+    <div class="muted">តែម្ចាស់ម្នាក់ប៉ុណ្ណោះ៖ samneang030508@gmail.com</div>
+    <input id="email" type="email" value="samneang030508@gmail.com" autocomplete="username">
+    <input id="pass" type="password" placeholder="ពាក្យសម្ងាត់" autocomplete="current-password">
+    <button id="loginBtn">ចូល</button>
+    <button id="registerBtn" class="blue">បង្កើតគណនីម្ចាស់ (លើកដំបូង)</button>
+    <div class="muted">លើកដំបូង៖ ចុច «បង្កើតគណនីម្ចាស់» ដាក់ពាក្យសម្ងាត់ថ្មី 6+ អក្សរ។</div>
+  </div>
+
+  <div id="main" class="hidden">
+    <div class="card">
+      <h2>📊 សរុប</h2>
+      <div class="row">
+        <div>🎴 Tien Len User<div class="big" id="tienCount">-</div></div>
+        <div>🎧 Audio PRO ឥតគិតថ្លៃ<div class="big" id="audioCount">-</div></div>
+      </div>
+      <button id="refreshBtn" class="blue">🔄 ផ្ទុកឡើងវិញ</button>
+      <button id="logoutBtn" class="red">ចាកចេញ</button>
+    </div>
+
+    <div class="card">
+      <h2>🎴 Tien Len — កាក់</h2>
+      <input id="search" placeholder="ស្វែងរក Email...">
+      <div id="tienList"></div>
+    </div>
+
+    <div class="card">
+      <h2>🎧 Audio Editor — បើក PRO ឥតគិតថ្លៃ</h2>
+      <input id="grantEmail" type="email" placeholder="Email អ្នកប្រើ">
+      <input id="grantDays" type="number" placeholder="ចំនួនថ្ងៃ (ទទេ = រហូត)">
+      <button id="grantBtn">✅ បើក PRO</button>
+      <div id="grantList"></div>
+    </div>
+
+    <div class="card muted">
+      ⚠️ បើឃើញ Error «permission-denied» ត្រូវដាក់ Firestore Rules សិន (មើល README ក្នុង repo)។
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+var OWNER = "samneang030508@gmail.com";
+var audioApp = firebase.initializeApp({
+  apiKey: "AIzaSyAITn0o47dHYQ1xt_Am9o3KvxxtQU1vjwY", projectId: "audio-editor-bdd88",
+  authDomain: "audio-editor-bdd88.firebaseapp.com"
+}, "audio");
+var tienApp = firebase.initializeApp({
+  apiKey: "AIzaSyC1IlTbaYhiOm7d8UN8B8KPd6fiOQWB6FY", projectId: "tien-len-5d6eb",
+  authDomain: "tien-len-5d6eb.firebaseapp.com"
+}, "tien");
+var aAuth = audioApp.auth(), tAuth = tienApp.auth();
+var aDb = audioApp.firestore(), tDb = tienApp.firestore();
+var tienUsers = [];
+
+function msg(t){ document.getElementById("msg").textContent = t || ""; }
+function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
+
+async function both(fn){
+  var email = document.getElementById("email").value.trim().toLowerCase();
+  var pass = document.getElementById("pass").value;
+  if (email !== OWNER){ msg("❌ តែម្ចាស់ម្នាក់ប៉ុណ្ណោះ"); return; }
+  if (pass.length < 6){ msg("❌ ពាក្យសម្ងាត់ 6+ អក្សរ"); return; }
+  msg("កំពុងចូល...");
+  try {
+    await fn(aAuth, email, pass);
+    await fn(tAuth, email, pass);
+    showMain();
+  } catch(e){ msg("❌ " + e.message); }
+}
+document.getElementById("loginBtn").onclick = function(){
+  both(function(a,e,p){ return a.signInWithEmailAndPassword(e,p); });
+};
+document.getElementById("registerBtn").onclick = function(){
+  both(async function(a,e,p){
+    try { await a.createUserWithEmailAndPassword(e,p); }
+    catch(err){
+      if (err.code === "auth/email-already-in-use")
+        await a.signInWithEmailAndPassword(e,p);
+      else throw err;
+    }
+  });
+};
+document.getElementById("logoutBtn").onclick = async function(){
+  await aAuth.signOut(); await tAuth.signOut(); location.reload();
+};
+document.getElementById("refreshBtn").onclick = loadAll;
+document.getElementById("search").oninput = renderTien;
+
+function showMain(){
+  document.getElementById("loginCard").classList.add("hidden");
+  document.getElementById("main").classList.remove("hidden");
+  msg("✅ ចូលរួច សួស្តីម្ចាស់!");
+  loadAll();
+}
+
+async function loadAll(){
+  try {
+    var snap = await tDb.collection("users").get();
+    tienUsers = snap.docs.map(function(d){ return Object.assign({uid:d.id}, d.data()); });
+    document.getElementById("tienCount").textContent = tienUsers.length;
+    renderTien();
+  } catch(e){
+    document.getElementById("tienCount").textContent = "!";
+    document.getElementById("tienList").innerHTML =
+      '<div class="item">❌ Tien Len: ' + esc(e.message) + '</div>';
+  }
+  try {
+    var g = await aDb.collection("proGrants").get();
+    document.getElementById("audioCount").textContent = g.size;
+    var html = "";
+    g.docs.forEach(function(d){
+      var v = d.data();
+      var until = v.proUntil ? new Date(v.proUntil.toMillis ? v.proUntil.toMillis() : v.proUntil).toLocaleDateString() : "រហូត";
+      html += '<div class="item">🎧 ' + esc(d.id) +
+        '<div class="muted">PRO: ' + (v.pro ? "បើក" : "បិទ") + ' • ដល់៖ ' + esc(until) + '</div>' +
+        '<button class="small red" onclick="revokePro(\'' + esc(d.id) + '\')">បិទ PRO</button></div>';
+    });
+    document.getElementById("grantList").innerHTML = html || '<div class="muted">មិនទាន់មាន</div>';
+  } catch(e){
+    document.getElementById("audioCount").textContent = "!";
+    document.getElementById("grantList").innerHTML =
+      '<div class="item">❌ Audio: ' + esc(e.message) + '</div>';
+  }
+}
+
+function renderTien(){
+  var q = document.getElementById("search").value.trim().toLowerCase();
+  var html = "";
+  tienUsers.filter(function(u){
+    return !q || (u.email||"").toLowerCase().indexOf(q) >= 0;
+  }).forEach(function(u){
+    html += '<div class="item">🎴 ' + esc(u.email || u.uid) +
+      '<div class="muted">កាក់៖ <b>' + Number(u.coins||0).toLocaleString() + '</b>' +
+      (u.name ? ' • ' + esc(u.name) : '') + '</div>' +
+      '<div class="row"><input id="amt-' + esc(u.uid) + '" type="number" placeholder="ចំនួនកាក់">' +
+      '<button class="small" onclick="addCoins(\'' + esc(u.uid) + '\')">➕ បន្ថែម</button>' +
+      '<button class="small blue" onclick="setCoins(\'' + esc(u.uid) + '\')">កំណត់</button></div></div>';
+  });
+  document.getElementById("tienList").innerHTML =
+    html || '<div class="muted">មិនទាន់មាន User (ត្រូវលេង + Login ក្នុងហ្គេមសិន)</div>';
+}
+
+window.addCoins = async function(uid){
+  var n = parseInt(document.getElementById("amt-"+uid).value, 10);
+  if (!n){ msg("ដាក់ចំនួនកាក់សិន"); return; }
+  try {
+    await tDb.collection("users").doc(uid).update({
+      coins: firebase.firestore.FieldValue.increment(n),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    msg("✅ បន្ថែមកាក់ " + n.toLocaleString() + " រួច"); loadAll();
+  } catch(e){ msg("❌ " + e.message); }
+};
+window.setCoins = async function(uid){
+  var n = parseInt(document.getElementById("amt-"+uid).value, 10);
+  if (isNaN(n)){ msg("ដាក់ចំនួនកាក់សិន"); return; }
+  try {
+    await tDb.collection("users").doc(uid).update({
+      coins: n, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    msg("✅ កំណត់កាក់ " + n.toLocaleString() + " រួច"); loadAll();
+  } catch(e){ msg("❌ " + e.message); }
+};
+
+document.getElementById("grantBtn").onclick = async function(){
+  var email = document.getElementById("grantEmail").value.trim().toLowerCase();
+  var days = parseInt(document.getElementById("grantDays").value, 10);
+  if (!email || email.indexOf("@") < 0){ msg("ដាក់ Email សិន"); return; }
+  var data = { pro: true, email: email,
+    grantedAt: firebase.firestore.FieldValue.serverTimestamp() };
+  if (days > 0) data.proUntil = firebase.firestore.Timestamp.fromMillis(
+    Date.now() + days * 86400000);
+  try {
+    await aDb.collection("proGrants").doc(email).set(data);
+    msg("✅ បើក PRO ឲ្យ " + email + " រួច"); loadAll();
+  } catch(e){ msg("❌ " + e.message); }
+};
+window.revokePro = async function(email){
+  try {
+    await aDb.collection("proGrants").doc(email).delete();
+    msg("✅ បិទ PRO " + email + " រួច"); loadAll();
+  } catch(e){ msg("❌ " + e.message); }
+};
+
+// Already signed in on both?
+Promise.all([
+  new Promise(function(r){ aAuth.onAuthStateChanged(r); }),
+  new Promise(function(r){ tAuth.onAuthStateChanged(r); })
+]).then(function(users){
+  if (users[0] && users[1] &&
+      users[0].email === OWNER && users[1].email === OWNER) showMain();
+});
+</script>
+</body>
+</html>
