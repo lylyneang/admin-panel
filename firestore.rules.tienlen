@@ -9,5 +9,9 @@ service cloud.firestore {
       allow read, write: if owner()
         || (request.auth != null && request.auth.uid == uid);
     }
+    match /announcements/{id} {
+      allow read: if true;
+      allow write: if owner();
+    }
   }
 }
