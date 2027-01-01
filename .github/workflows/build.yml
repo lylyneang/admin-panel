@@ -12,7 +12,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3
         with: { gradle-version: '8.7' }
       - run: gradle -p android assembleDebug --no-daemon
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Admin-android
           path: android/app/build/outputs/apk/debug/*.apk
@@ -26,7 +26,7 @@ jobs:
         working-directory: windows
       - run: npm run dist
         working-directory: windows
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Admin-windows
           path: windows/dist/*.exe
